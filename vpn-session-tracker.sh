@@ -10,12 +10,17 @@ fi
 
 NOW=$(date +%s)
 NOW_ISO=$(date -d @$NOW '+%Y-%m-%d %H:%M:%S')
-SESSION_DIR="$PCAP_BASE/$(date -d @$NOW +%Y-%m-%d)"
-SESSION_FILE="$PCAP_BASE/sessions.csv"
+TODAY=$(date -d @$NOW +%Y-%m-%d)
+SESSION_DIR="$PCAP_BASE/$TODAY"
+SESSION_FILE="$SESSION_DIR/sessions.csv"
 LASTCHECK_FILE="$PCAP_BASE/.last-check"
 GAP_THRESHOLD=180
 
 mkdir -p "$SESSION_DIR"
+
+log_state() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$SESSION_DIR/vpn-state.log"
+}
 
 detect_vpn_up() {
     if [ -n "$VPN_INTERFACE" ]; then
@@ -49,11 +54,34 @@ detect_vpn_up() {
 
 if detect_vpn_up; then
     VPN_UP=1
+    log_state "VPN_UP: $VPN_INTERFACE"
 else
     VPN_UP=0
+    log_state "VPN_DOWN"
 fi
 
 echo "$NOW" > "$LASTCHECK_FILE"
+
+YESTERDAY=$(date -d @$((NOW - 86400)) +%Y-%m-%d)
+YESTERDAY_SESSION="$PCAP_BASE/$YESTERDAY/sessions.csv"
+
+if [ "$YESTERDAY" != "$TODAY" ] && [ -f "$YESTERDAY_SESSION" ]; then
+    YEST_LINE=$(tail -1 "$YESTERDAY_SESSION")
+    YEST_START=$(echo "$YEST_LINE" | cut -d',' -f1)
+    YEST_END=$(echo "$YEST_LINE" | cut -d',' -f2)
+    if [ -n "$YEST_START" ] && [ -z "$YEST_END" -o "$YEST_END" = "" ]; then
+        MIDNIGHT_ISO="$YESTERDAY 23:59:59"
+        sed -i "\$s/$/$MIDNIGHT_ISO/" "$YESTERDAY_SESSION"
+        log_state "MIDNIGHT_CROSSOVER: closed yesterday session at $MIDNIGHT_ISO"
+        if [ "$VPN_UP" -eq 1 ]; then
+            TODAY_START="$TODAY 00:00:00"
+            echo "$TODAY_START," >> "$SESSION_FILE"
+            log_state "MIDNIGHT_CROSSOVER: opened today session at $TODAY_START"
+        fi
+    fi
+fi
+
+session_open() { [ -n "$LAST_START" ] && [ -z "$LAST_END" -o "$LAST_END" = "" ]; }
 
 LAST_START=""
 LAST_END=""
@@ -63,8 +91,6 @@ if [ -f "$SESSION_FILE" ]; then
     LAST_END=$(echo "$LAST_LINE" | cut -d',' -f2)
 fi
 
-session_open() { [ -n "$LAST_START" ] && [ -z "$LAST_END" -o "$LAST_END" = "" ]; }
-
 if [ "$VPN_UP" -eq 1 ]; then
     if session_open; then
         LAST_SEEN=$(cat "$LASTCHECK_FILE.prev" 2>/dev/null || echo "$NOW")
@@ -73,9 +99,11 @@ if [ "$VPN_UP" -eq 1 ]; then
             END_ISO=$(date -d @$LAST_SEEN '+%Y-%m-%d %H:%M:%S')
             sed -i "\$s/$/$END_ISO/" "$SESSION_FILE"
             echo "$NOW_ISO," >> "$SESSION_FILE"
+            log_state "SESSION_GAP: ${DIFF}s gap > ${GAP_THRESHOLD}s threshold, closed at $END_ISO, reopened at $NOW_ISO"
         fi
     else
         echo "$NOW_ISO," >> "$SESSION_FILE"
+        log_state "SESSION_OPEN: $NOW_ISO"
     fi
 else
     if session_open; then
@@ -86,15 +114,15 @@ else
             END_ISO="$NOW_ISO"
         fi
         sed -i "\$s/$/$END_ISO/" "$SESSION_FILE"
+        log_state "SESSION_CLOSE: $END_ISO"
     fi
 fi
 
 mv "$LASTCHECK_FILE" "$LASTCHECK_FILE.prev" 2>/dev/null
 echo "$NOW" > "$LASTCHECK_FILE"
 
-YESTERDAY=$(date -d @$((NOW - 86400)) +%Y-%m-%d)
 TOTAL_FILE="$PCAP_BASE/$YESTERDAY/total_time"
-if [ -f "$SESSION_FILE" ] && [ ! -f "$TOTAL_FILE" ]; then
+if [ -f "$YESTERDAY_SESSION" ] && [ ! -f "$TOTAL_FILE" ]; then
     TOTAL_SECS=0
     DAY_START=$(date -d "$YESTERDAY 00:00:00" +%s)
     DAY_END=$((DAY_START + 86400))
@@ -108,7 +136,7 @@ if [ -f "$SESSION_FILE" ] && [ ! -f "$TOTAL_FILE" ]; then
             OVERLAP_END=$E; [ $E -gt $DAY_END ] && OVERLAP_END=$DAY_END
             TOTAL_SECS=$((TOTAL_SECS + OVERLAP_END - OVERLAP_START))
         fi
-    done < "$SESSION_FILE"
+    done < "$YESTERDAY_SESSION"
     HOURS=$((TOTAL_SECS / 3600))
     MINS=$(( (TOTAL_SECS % 3600) / 60 ))
     SECS=$((TOTAL_SECS % 60))
