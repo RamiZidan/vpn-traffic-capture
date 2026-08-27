@@ -1,0 +1,117 @@
+#!/bin/bash
+CONFIG="/etc/vpn-capture.conf"
+
+if [ -f "$CONFIG" ]; then
+    source "$CONFIG"
+else
+    echo "Config $CONFIG not found, exiting"
+    exit 1
+fi
+
+NOW=$(date +%s)
+NOW_ISO=$(date -d @$NOW '+%Y-%m-%d %H:%M:%S')
+SESSION_DIR="$PCAP_BASE/$(date -d @$NOW +%Y-%m-%d)"
+SESSION_FILE="$PCAP_BASE/sessions.csv"
+LASTCHECK_FILE="$PCAP_BASE/.last-check"
+GAP_THRESHOLD=180
+
+mkdir -p "$SESSION_DIR"
+
+detect_vpn_up() {
+    if [ -n "$VPN_INTERFACE" ]; then
+        if ip link show "$VPN_INTERFACE" > /dev/null 2>&1 && \
+           ip route show dev "$VPN_INTERFACE" | grep -q via; then
+            return 0
+        fi
+    fi
+
+    for iface in $(ip -o link show | awk -F': ' '{print $2}' | grep -E '^(tun|tap|ppp)'); do
+        gw=$(ip route show dev "$iface" | awk '/via/ {print $3; exit}')
+        [ -z "$gw" ] && continue
+
+        if [[ "$gw" =~ ^10\. ]]; then
+            VPN_INTERFACE="$iface"
+            return 0
+        fi
+
+        hostname=$(nslookup "$gw" 2>/dev/null | grep -i "name = " | awk '{print $NF}' | sed 's/\.$//')
+        if [ -z "$hostname" ]; then
+            hostname=$(dig -x "$gw" +short 2>/dev/null | sed 's/\.$//')
+        fi
+        if [ -n "$hostname" ] && [[ "$hostname" =~ "$VPN_HOSTNAME_KEYWORD" ]]; then
+            VPN_INTERFACE="$iface"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+if detect_vpn_up; then
+    VPN_UP=1
+else
+    VPN_UP=0
+fi
+
+echo "$NOW" > "$LASTCHECK_FILE"
+
+LAST_START=""
+LAST_END=""
+if [ -f "$SESSION_FILE" ]; then
+    LAST_LINE=$(tail -1 "$SESSION_FILE")
+    LAST_START=$(echo "$LAST_LINE" | cut -d',' -f1)
+    LAST_END=$(echo "$LAST_LINE" | cut -d',' -f2)
+fi
+
+session_open() { [ -n "$LAST_START" ] && [ -z "$LAST_END" -o "$LAST_END" = "" ]; }
+
+if [ "$VPN_UP" -eq 1 ]; then
+    if session_open; then
+        LAST_SEEN=$(cat "$LASTCHECK_FILE.prev" 2>/dev/null || echo "$NOW")
+        DIFF=$(( NOW - LAST_SEEN ))
+        if [ "$DIFF" -gt "$GAP_THRESHOLD" ]; then
+            END_ISO=$(date -d @$LAST_SEEN '+%Y-%m-%d %H:%M:%S')
+            sed -i "\$s/$/$END_ISO/" "$SESSION_FILE"
+            echo "$NOW_ISO," >> "$SESSION_FILE"
+        fi
+    else
+        echo "$NOW_ISO," >> "$SESSION_FILE"
+    fi
+else
+    if session_open; then
+        LAST_SEEN=$(cat "$LASTCHECK_FILE.prev" 2>/dev/null || echo "$NOW")
+        if [ -n "$LAST_SEEN" ] && [ "$LAST_SEEN" -gt 0 ] 2>/dev/null; then
+            END_ISO=$(date -d @$LAST_SEEN '+%Y-%m-%d %H:%M:%S')
+        else
+            END_ISO="$NOW_ISO"
+        fi
+        sed -i "\$s/$/$END_ISO/" "$SESSION_FILE"
+    fi
+fi
+
+mv "$LASTCHECK_FILE" "$LASTCHECK_FILE.prev" 2>/dev/null
+echo "$NOW" > "$LASTCHECK_FILE"
+
+YESTERDAY=$(date -d @$((NOW - 86400)) +%Y-%m-%d)
+TOTAL_FILE="$PCAP_BASE/$YESTERDAY/total_time"
+if [ -f "$SESSION_FILE" ] && [ ! -f "$TOTAL_FILE" ]; then
+    TOTAL_SECS=0
+    DAY_START=$(date -d "$YESTERDAY 00:00:00" +%s)
+    DAY_END=$((DAY_START + 86400))
+    while IFS=',' read -r START END; do
+        [ -z "$START" ] && continue
+        S=$(date -d "$START" +%s 2>/dev/null) || continue
+        [ -z "$END" ] && continue
+        E=$(date -d "$END" +%s 2>/dev/null) || continue
+        if [ "$E" -gt "$DAY_START" ] && [ "$S" -lt "$DAY_END" ]; then
+            OVERLAP_START=$S; [ $S -lt $DAY_START ] && OVERLAP_START=$DAY_START
+            OVERLAP_END=$E; [ $E -gt $DAY_END ] && OVERLAP_END=$DAY_END
+            TOTAL_SECS=$((TOTAL_SECS + OVERLAP_END - OVERLAP_START))
+        fi
+    done < "$SESSION_FILE"
+    HOURS=$((TOTAL_SECS / 3600))
+    MINS=$(( (TOTAL_SECS % 3600) / 60 ))
+    SECS=$((TOTAL_SECS % 60))
+    mkdir -p "$PCAP_BASE/$YESTERDAY"
+    echo "$YESTERDAY: ${HOURS}h ${MINS}m ${SECS}s ($TOTAL_SECS seconds)" > "$TOTAL_FILE"
+fi

@@ -1,19 +1,60 @@
 #!/bin/bash
-# VPN Traffic Capture Script
-# Runs on tun0, only if VPN hostname contains "techno"
+CONFIG="/etc/vpn-capture.conf"
 
-VPN_INTERFACE="tun0"
-VPN_HOSTNAME_KEYWORD="techno"
-PCAP_DIR="/home/social"
-PIDFILE="$PCAP_DIR/vpn-capture.pid"
-LOGFILE="$PCAP_DIR/vpn-capture-$(date +%Y-%m-%d).log"
+if [ -f "$CONFIG" ]; then
+    source "$CONFIG"
+else
+    echo "Config $CONFIG not found, exiting"
+    exit 1
+fi
 
-# Function to log
+TODAY=$(date +%Y-%m-%d)
+PCAP_DIR="$PCAP_BASE/$TODAY"
+mkdir -p "$PCAP_DIR"
+PIDFILE="$PCAP_BASE/vpn-capture.pid"
+LOGFILE="$PCAP_DIR/vpn-capture.log"
+
 log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOGFILE"
 }
 
-# Check if already running
+detect_vpn_interface() {
+    if [ -n "$VPN_INTERFACE" ]; then
+        if ip link show "$VPN_INTERFACE" > /dev/null 2>&1; then
+            VPN_GW=$(ip route show dev "$VPN_INTERFACE" | awk '/via/ {print $3; exit}')
+            if [ -n "$VPN_GW" ]; then
+                return 0
+            fi
+        fi
+        log "Configured interface $VPN_INTERFACE not usable, scanning all"
+    fi
+
+    for iface in $(ip -o link show | awk -F': ' '{print $2}' | grep -E '^(tun|tap|ppp)'); do
+        VPN_GW=$(ip route show dev "$iface" | awk '/via/ {print $3; exit}')
+        if [ -z "$VPN_GW" ]; then
+            continue
+        fi
+
+        if [[ "$VPN_GW" =~ ^10\. ]]; then
+            VPN_INTERFACE="$iface"
+            VPN_HOSTNAME="internal-vpn"
+            return 0
+        fi
+
+        hostname=$(nslookup "$VPN_GW" 2>/dev/null | grep -i "name = " | awk '{print $NF}' | sed 's/\.$//')
+        if [ -z "$hostname" ]; then
+            hostname=$(dig -x "$VPN_GW" +short 2>/dev/null | sed 's/\.$//')
+        fi
+        if [ -n "$hostname" ] && [[ "$hostname" =~ "$VPN_HOSTNAME_KEYWORD" ]]; then
+            VPN_INTERFACE="$iface"
+            VPN_HOSTNAME="$hostname"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
 if [ -f "$PIDFILE" ]; then
     OLD_PID=$(cat "$PIDFILE")
     if ps -p "$OLD_PID" > /dev/null 2>&1; then
@@ -25,40 +66,13 @@ if [ -f "$PIDFILE" ]; then
     fi
 fi
 
-# Check if tun0 exists
-if ! ip link show "$VPN_INTERFACE" > /dev/null 2>&1; then
-    log "$VPN_INTERFACE not found, exiting"
+if ! detect_vpn_interface; then
+    log "No matching VPN interface found, exiting"
     exit 0
 fi
 
-VPN_GW=$(ip route show dev "$VPN_INTERFACE" | awk '/via/ {print $3; exit}')
-if [ -z "$VPN_GW" ]; then
-    log "No gateway found on $VPN_INTERFACE, exiting"
-    exit 0
-fi
+log "Detected VPN on $VPN_INTERFACE (gateway: $VPN_GW, hostname: $VPN_HOSTNAME)"
 
-# Check if internal IP (10.*)
-if [[ "$VPN_GW" =~ ^10\. ]]; then
-    log "VPN gateway is internal IP ($VPN_GW), skipping hostname check"
-    VPN_HOSTNAME="internal-vpn"
-else
-    VPN_HOSTNAME=$(nslookup "$VPN_GW" 2>/dev/null | grep -i "name = " | awk '{print $NF}' | sed 's/\.$//')
-    if [ -z "$VPN_HOSTNAME" ]; then
-        VPN_HOSTNAME=$(dig -x "$VPN_GW" +short 2>/dev/null | sed 's/\.$//')
-    fi
-
-    if [ -z "$VPN_HOSTNAME" ]; then
-        log "Could not resolve VPN gateway hostname, exiting"
-        exit 0
-    fi
-
-    if [[ ! "$VPN_HOSTNAME" =~ "$VPN_HOSTNAME_KEYWORD" ]]; then
-        log "VPN hostname '$VPN_HOSTNAME' does not contain '$VPN_HOSTNAME_KEYWORD', exiting"
-        exit 0
-    fi
-fi
-
-# All checks passed, start capture
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
 PCAP_FILE="$PCAP_DIR/vpn-capture-$TIMESTAMP.pcapng"
 
