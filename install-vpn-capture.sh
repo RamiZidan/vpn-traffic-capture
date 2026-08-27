@@ -17,19 +17,32 @@ fi
 echo "=== VPN Capture Installer ==="
 echo
 
-read -rp "VPN interface [auto-detect]: " VPN_INTERFACE
+if [ -f "$CONFIG" ]; then
+    echo "Existing config found at $CONFIG:"
+    cat "$CONFIG"
+    echo
+    read -rp "Reinstall/update? [y/N]: " REINSTALL
+    if [[ ! "$REINSTALL" =~ ^[Yy]$ ]]; then
+        echo "Aborted"
+        exit 0
+    fi
+    source "$CONFIG"
+fi
 
-read -rp "VPN hostname keyword (e.g. techno): " VPN_HOSTNAME_KEYWORD
-VPN_HOSTNAME_KEYWORD="${VPN_HOSTNAME_KEYWORD:-techno}"
+read -rp "VPN interface [${VPN_INTERFACE:-auto-detect}]: " INPUT
+VPN_INTERFACE="${INPUT:-$VPN_INTERFACE}"
 
-read -rp "Capture output directory [/home/social/techno-vpn-pcap]: " PCAP_BASE
-PCAP_BASE="${PCAP_BASE:-/home/social/techno-vpn-pcap}"
+read -rp "VPN hostname keyword [${VPN_HOSTNAME_KEYWORD:-techno}]: " INPUT
+VPN_HOSTNAME_KEYWORD="${INPUT:-${VPN_HOSTNAME_KEYWORD:-techno}}"
 
-read -rp "Crontab schedule [* * * * * (every minute)]: " CRON_SCHEDULE
-CRON_SCHEDULE="${CRON_SCHEDULE:-* * * * *}"
+read -rp "Capture output directory [${PCAP_BASE:-/home/social/techno-vpn-pcap}]: " INPUT
+PCAP_BASE="${INPUT:-${PCAP_BASE:-/home/social/techno-vpn-pcap}}"
 
-read -rp "Retention days for old captures [30]: " RETENTION_DAYS
-RETENTION_DAYS="${RETENTION_DAYS:-30}"
+read -rp "Crontab schedule [${CRON_SCHEDULE:-* * * * *}]: " INPUT
+CRON_SCHEDULE="${INPUT:-${CRON_SCHEDULE:-* * * * *}}"
+
+read -rp "Retention days for old captures [${RETENTION_DAYS:-30}]: " INPUT
+RETENTION_DAYS="${INPUT:-${RETENTION_DAYS:-30}}"
 
 CAPTURE_CRON="$CRON_SCHEDULE $CAPTURE_DST"
 TRACKER_CRON="$CRON_SCHEDULE $TRACKER_DST"
