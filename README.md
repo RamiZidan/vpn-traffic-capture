@@ -31,6 +31,7 @@ Three scripts work together:
   - **Device shutdown**: closes open session at last-seen timestamp
   - **Connection gap > 3 minutes**: closes previous session, opens a new one
 - Automatically computes **total daily connected time** for the previous day and writes it to `<output_dir>/<date>/total_time`
+- **Retention**: removes day directories older than `RETENTION_DAYS` (set during install)
 
 ### install-vpn-capture.sh
 
@@ -61,6 +62,7 @@ The installer will prompt for:
 | VPN interface | auto-detect | Specific interface or leave empty to auto-detect across tun/tap/ppp |
 | VPN hostname keyword | `techno` | Substring to match in gateway's reverse DNS (skipped for `10.*` IPs) |
 | Capture output directory | `/home/social/techno-vpn-pcap` | Base directory for captures and session data |
+| Retention days | `30` | Number of days to keep; older day directories are deleted |
 | Crontab schedule | `* * * * *` | Cron schedule (default: every minute) |
 
 ## Configuration
@@ -71,6 +73,7 @@ Config is stored in `/etc/vpn-capture.conf` (root-only, `chmod 600`):
 VPN_INTERFACE=""
 VPN_HOSTNAME_KEYWORD="techno"
 PCAP_BASE="/home/social/techno-vpn-pcap"
+RETENTION_DAYS="30"
 ```
 
 - `VPN_INTERFACE` empty or unset = auto-detect

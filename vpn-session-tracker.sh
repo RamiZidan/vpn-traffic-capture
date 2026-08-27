@@ -115,3 +115,15 @@ if [ -f "$SESSION_FILE" ] && [ ! -f "$TOTAL_FILE" ]; then
     mkdir -p "$PCAP_BASE/$YESTERDAY"
     echo "$YESTERDAY: ${HOURS}h ${MINS}m ${SECS}s ($TOTAL_SECS seconds)" > "$TOTAL_FILE"
 fi
+
+# Retention: remove day directories older than RETENTION_DAYS
+if [ -n "$RETENTION_DAYS" ] && [ "$RETENTION_DAYS" -gt 0 ] 2>/dev/null; then
+    CUTOFF=$(date -d "$NOW - ${RETENTION_DAYS} days" +%Y-%m-%d)
+    for dir in "$PCAP_BASE"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]; do
+        [ -d "$dir" ] || continue
+        day=$(basename "$dir")
+        if [[ "$day" < "$CUTOFF" ]]; then
+            rm -rf "$dir"
+        fi
+    done
+fi

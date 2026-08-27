@@ -28,6 +28,9 @@ PCAP_BASE="${PCAP_BASE:-/home/social/techno-vpn-pcap}"
 read -rp "Crontab schedule [* * * * * (every minute)]: " CRON_SCHEDULE
 CRON_SCHEDULE="${CRON_SCHEDULE:-* * * * *}"
 
+read -rp "Retention days for old captures [30]: " RETENTION_DAYS
+RETENTION_DAYS="${RETENTION_DAYS:-30}"
+
 CAPTURE_CRON="$CRON_SCHEDULE $CAPTURE_DST"
 TRACKER_CRON="$CRON_SCHEDULE $TRACKER_DST"
 
@@ -36,6 +39,7 @@ echo "Config to be written to $CONFIG:"
 echo "  VPN_INTERFACE=${VPN_INTERFACE:-<auto-detect>}"
 echo "  VPN_HOSTNAME_KEYWORD=$VPN_HOSTNAME_KEYWORD"
 echo "  PCAP_BASE=$PCAP_BASE"
+echo "  RETENTION_DAYS=$RETENTION_DAYS"
 echo
 echo "Crontab entries:"
 echo "  $CAPTURE_CRON"
@@ -53,6 +57,7 @@ cat > "$CONFIG" <<EOF
 VPN_INTERFACE="$VPN_INTERFACE"
 VPN_HOSTNAME_KEYWORD="$VPN_HOSTNAME_KEYWORD"
 PCAP_BASE="$PCAP_BASE"
+RETENTION_DAYS="$RETENTION_DAYS"
 EOF
 chmod 600 "$CONFIG"
 echo "Config written to $CONFIG"
