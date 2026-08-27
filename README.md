@@ -19,7 +19,7 @@ Three scripts work together:
 - Detection logic:
   - Interface has a route with a gateway (`via`)
   - Gateway is an internal `10.*` IP → match (no DNS needed)
-  - Gateway's reverse DNS hostname contains the keyword (e.g. `techno`) → match
+  - Gateway's reverse DNS hostname contains the keyword (e.g. `domain`) → match
 - Starts `tcpdump` on the matched interface, writing `.pcapng` files into `<output_dir>/<date>/`
 - Prevents duplicate runs via a PID file
 
@@ -60,8 +60,8 @@ The installer will prompt for:
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | VPN interface | auto-detect | Specific interface or leave empty to auto-detect across tun/tap/ppp |
-| VPN hostname keyword | `techno` | Substring to match in gateway's reverse DNS (skipped for `10.*` IPs) |
-| Capture output directory | `/home/social/techno-vpn-pcap` | Base directory for captures and session data |
+| VPN hostname keyword | `domain` | Substring to match in gateway's reverse DNS (skipped for `10.*` IPs) |
+| Capture output directory | `/home/user/domain-vpn-pcap` | Base directory for captures and session data |
 | Retention days | `30` | Number of days to keep; older day directories are deleted |
 | Crontab schedule | `* * * * *` | Cron schedule (default: every minute) |
 
@@ -71,8 +71,8 @@ Config is stored in `/etc/vpn-capture.conf` (root-only, `chmod 600`):
 
 ```bash
 VPN_INTERFACE=""
-VPN_HOSTNAME_KEYWORD="techno"
-PCAP_BASE="/home/social/techno-vpn-pcap"
+VPN_HOSTNAME_KEYWORD="domain"
+PCAP_BASE="/home/user/domain-vpn-pcap"
 RETENTION_DAYS="30"
 ```
 

@@ -32,11 +32,11 @@ fi
 read -rp "VPN interface [${VPN_INTERFACE:-auto-detect}]: " INPUT
 VPN_INTERFACE="${INPUT:-$VPN_INTERFACE}"
 
-read -rp "VPN hostname keyword [${VPN_HOSTNAME_KEYWORD:-techno}]: " INPUT
-VPN_HOSTNAME_KEYWORD="${INPUT:-${VPN_HOSTNAME_KEYWORD:-techno}}"
+read -rp "VPN hostname keyword [${VPN_HOSTNAME_KEYWORD:-domain}]: " INPUT
+VPN_HOSTNAME_KEYWORD="${INPUT:-${VPN_HOSTNAME_KEYWORD:-domain}}"
 
-read -rp "Capture output directory [${PCAP_BASE:-/home/social/techno-vpn-pcap}]: " INPUT
-PCAP_BASE="${INPUT:-${PCAP_BASE:-/home/social/techno-vpn-pcap}}"
+read -rp "Capture output directory [${PCAP_BASE:-/home/user/domain-vpn-pcap}]: " INPUT
+PCAP_BASE="${INPUT:-${PCAP_BASE:-/home/user/domain-vpn-pcap}}"
 
 read -rp "Crontab schedule [${CRON_SCHEDULE:-* * * * *}]: " INPUT
 CRON_SCHEDULE="${INPUT:-${CRON_SCHEDULE:-* * * * *}}"
